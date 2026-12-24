@@ -80,15 +80,21 @@ class UnlockMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        isRunning = true
-        activeInstance = WeakReference(this)
 
         val app = application as BoringApplication
         overlayController = BoringOverlayController(
             context = this,
             repository = app.repository,
             onShown = { app.finishMainActivitySilently() },
+            onDismissed = {
+                // A Settings preview may have started the service while auto-open is off.
+                if (!app.repository.isAutoOpenEnabled()) {
+                    stopSelf()
+                }
+            },
         )
+        activeInstance = WeakReference(this)
+        isRunning = true
 
         createNotificationChannel()
         startForegroundCompat()
@@ -114,8 +120,9 @@ class UnlockMonitorService : Service() {
             }
 
             ACTION_TEST_OVERLAY -> {
-                if (!overlayController.show()) {
-                    launchMainActivityFallback()
+                val shown = overlayController.show(preview = true)
+                if (!shown && !repository.isAutoOpenEnabled()) {
+                    stopSelf()
                 }
                 if (repository.isAutoOpenEnabled()) START_STICKY else START_NOT_STICKY
             }
@@ -229,19 +236,28 @@ class UnlockMonitorService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun startForegroundCompat() {
+    private fun startForegroundCompat(): Boolean {
         val notification = buildNotification()
         val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+        // Android 12+ may throw ForegroundServiceStartNotAllowedException (or SecurityException)
+        // when the system restarts the sticky service from the background; never crash for it.
+        return runCatching {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+        }.isSuccess
     }
 
     private fun buildNotification(): Notification {
         val openSettingsIntent = Intent(this, SettingsActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+            putExtra(SettingsActivity.EXTRA_HIDE_OVERLAY, true)
         }
         val contentPendingIntent = PendingIntent.getActivity(
             this,
@@ -293,7 +309,10 @@ class UnlockMonitorService : Service() {
 
         fun stop(context: Context) {
             val appContext = context.applicationContext
-            activeInstance?.get()?.overlayController?.dismiss(countDismiss = false)
+            val instance = activeInstance?.get()
+            if (instance != null && instance::overlayController.isInitialized) {
+                instance.overlayController.dismiss(countDismiss = false)
+            }
             appContext.stopService(Intent(appContext, UnlockMonitorService::class.java))
         }
 
@@ -314,9 +333,7 @@ class UnlockMonitorService : Service() {
         fun showTestOverlay(context: Context) {
             val instance = activeInstance?.get()
             if (instance != null && instance::overlayController.isInitialized) {
-                if (!instance.overlayController.show()) {
-                    instance.launchMainActivityFallback()
-                }
+                instance.overlayController.show(preview = true)
                 return
             }
             val appContext = context.applicationContext

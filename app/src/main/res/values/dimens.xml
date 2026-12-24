@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="clock_text_size">84sp</dimen>
+    <dimen name="dismiss_count_margin_bottom">20dp</dimen>
+    <dimen name="close_button_margin_bottom">36dp</dimen>
+</resources>

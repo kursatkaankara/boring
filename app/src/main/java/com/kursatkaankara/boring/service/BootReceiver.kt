@@ -3,6 +3,7 @@ package com.kursatkaankara.boring.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.kursatkaankara.boring.BoringApplication
 import com.kursatkaankara.boring.data.BoringRepository
 import com.kursatkaankara.boring.data.SharedPreferencesStorage
 
@@ -14,7 +15,8 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
-        val repository = BoringRepository(SharedPreferencesStorage(context))
+        val repository = (context.applicationContext as? BoringApplication)?.repository
+            ?: BoringRepository(SharedPreferencesStorage(context))
         if (repository.isAutoOpenEnabled()) {
             UnlockMonitorService.start(context)
         }

@@ -69,6 +69,13 @@ object PermissionHelper {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
         runCatching { context.startActivity(intent) }
+            .onFailure {
+                val fallback = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}"),
+                )
+                runCatching { context.startActivity(fallback) }
+            }
     }
 
     @SuppressLint("BatteryLife")

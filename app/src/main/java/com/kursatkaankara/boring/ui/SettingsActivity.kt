@@ -1,6 +1,7 @@
 package com.kursatkaankara.boring.ui
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -34,7 +35,6 @@ class SettingsActivity : AppCompatActivity() {
             updateServiceStatusChip()
         }
     }
-    private var requestedNotificationOnce = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -56,6 +56,13 @@ class SettingsActivity : AppCompatActivity() {
 
         applyEdgeToEdgeInsets()
         setupViews()
+        hideOverlayIfRequested(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        hideOverlayIfRequested(intent)
     }
 
     override fun onResume() {
@@ -65,19 +72,35 @@ class SettingsActivity : AppCompatActivity() {
         scheduleStatusRefresh()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::repository.isInitialized) {
+            refreshState()
+        }
+    }
+
     override fun onPause() {
         mainHandler.removeCallbacks(refreshStatusRunnable)
         super.onPause()
     }
 
+    private fun hideOverlayIfRequested(sourceIntent: Intent?) {
+        if (sourceIntent?.getBooleanExtra(EXTRA_HIDE_OVERLAY, false) == true) {
+            sourceIntent.removeExtra(EXTRA_HIDE_OVERLAY)
+            UnlockMonitorService.hideOverlaySilently(this)
+        }
+    }
+
     private fun applyEdgeToEdgeInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.settingsRoot) { view, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val barsAndCutout = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
             view.setPadding(
-                systemBars.left,
-                systemBars.top,
-                systemBars.right,
-                systemBars.bottom,
+                barsAndCutout.left,
+                barsAndCutout.top,
+                barsAndCutout.right,
+                barsAndCutout.bottom,
             )
             insets
         }
@@ -141,11 +164,13 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
 
+        val prefs = getPreferences(MODE_PRIVATE)
+        val hasRequestedBefore = prefs.getBoolean(KEY_NOTIFICATION_REQUESTED, false)
         val shouldShowRationale = shouldShowRequestPermissionRationale(
             Manifest.permission.POST_NOTIFICATIONS,
         )
-        if (!requestedNotificationOnce || shouldShowRationale) {
-            requestedNotificationOnce = true
+        if (!hasRequestedBefore || shouldShowRationale) {
+            prefs.edit().putBoolean(KEY_NOTIFICATION_REQUESTED, true).apply()
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             PermissionHelper.openNotificationSettings(this)
@@ -231,6 +256,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val EXTRA_HIDE_OVERLAY = "extra_hide_overlay"
+        private const val KEY_NOTIFICATION_REQUESTED = "notification_permission_requested"
         private const val STATUS_REFRESH_DELAY_MS = 300L
     }
 }

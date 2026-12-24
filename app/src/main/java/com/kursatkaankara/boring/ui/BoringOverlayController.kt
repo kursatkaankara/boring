@@ -35,6 +35,7 @@ class BoringOverlayController(
     context: Context,
     private val repository: BoringRepository,
     private val onShown: () -> Unit,
+    private val onDismissed: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
@@ -47,13 +48,16 @@ class BoringOverlayController(
     private var dismissCountView: TextView? = null
     private var themedContext: Context? = null
 
+    /** True while the overlay was opened from Settings as a preview; closes are not counted. */
+    private var isPreviewSession = false
+
     fun isShowing(): Boolean = showing
 
-    fun show(): Boolean {
+    fun show(preview: Boolean = false): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return showOnMain()
+            return showOnMain(preview)
         }
-        mainHandler.post { showOnMain() }
+        mainHandler.post { showOnMain(preview) }
         return true
     }
 
@@ -73,7 +77,7 @@ class BoringOverlayController(
         }
     }
 
-    private fun showOnMain(): Boolean {
+    private fun showOnMain(preview: Boolean): Boolean {
         if (!PermissionHelper.canDrawOverlays(appContext)) {
             return false
         }
@@ -122,7 +126,11 @@ class BoringOverlayController(
         binding.settingsButton.setOnClickListener {
             // Start Settings while the overlay is still visible to guarantee BAL privileges.
             val settingsIntent = Intent(appContext, SettingsActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
             }
             runCatching { appContext.startActivity(settingsIntent) }
             dismissOnMain(countDismiss = false)
@@ -137,30 +145,38 @@ class BoringOverlayController(
         overlayRoot = container
         dismissCountView = binding.dismissCountText
         themedContext = contextWithTheme
+        isPreviewSession = preview
         showing = true
 
         container.requestFocus()
         ViewCompat.requestApplyInsets(container)
-        onShown()
+        if (!preview) {
+            onShown()
+        }
         return true
     }
 
     private fun dismissOnMain(countDismiss: Boolean) {
         val view = overlayRoot ?: return
+        val wasPreview = isPreviewSession
         overlayRoot = null
         dismissCountView = null
         themedContext = null
+        isPreviewSession = false
         showing = false
 
-        if (countDismiss) {
+        if (countDismiss && !wasPreview) {
             repository.incrementTodayDismissCount()
         }
 
-        val wm = windowManager ?: return
-        runCatching { wm.removeViewImmediate(view) }
-            .onFailure {
-                runCatching { wm.removeView(view) }
-            }
+        val wm = windowManager
+        if (wm != null) {
+            runCatching { wm.removeViewImmediate(view) }
+                .onFailure {
+                    runCatching { wm.removeView(view) }
+                }
+        }
+        onDismissed()
     }
 
     private fun updateCountOnMain() {

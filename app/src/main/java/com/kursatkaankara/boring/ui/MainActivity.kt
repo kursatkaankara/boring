@@ -112,12 +112,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyEdgeToEdgeInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { view, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val barsAndCutout = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
             view.setPadding(
-                systemBars.left,
-                systemBars.top,
-                systemBars.right,
-                systemBars.bottom,
+                barsAndCutout.left,
+                barsAndCutout.top,
+                barsAndCutout.right,
+                barsAndCutout.bottom,
             )
             insets
         }
