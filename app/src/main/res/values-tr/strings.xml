@@ -15,6 +15,14 @@
 
     <string name="setting_auto_open_title">Kilit açılınca otomatik aç</string>
     <string name="setting_auto_open_desc">Telefon kilidi her açıldığında Boring ekranını varsayılan olarak açar.</string>
+    <string name="service_status_title">İzleyici durumu</string>
+    <string name="status_service_active">Aktif</string>
+    <string name="status_service_off">Kapalı</string>
+    <string name="status_service_needs_permission">İzin gerekli</string>
+    <string name="status_service_starting">Başlatılıyor</string>
+    <string name="test_overlay_title">Otomatik ekranı test et</string>
+    <string name="test_overlay_desc">Kilit açıldığında açılacak ekranı şimdi önizle.</string>
+    <string name="test_overlay_action">Test et</string>
 
     <string name="section_permissions">Sistem İzinleri</string>
     <string name="perm_overlay_title">Diğer uygulamaların üzerinde göster</string>

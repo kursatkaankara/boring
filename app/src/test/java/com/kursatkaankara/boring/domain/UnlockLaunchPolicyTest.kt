@@ -8,7 +8,7 @@ class UnlockLaunchPolicyTest {
 
     @Test
     fun launchesOncePerUnlockCycleAndResetsAfterScreenOff() {
-        val policy = UnlockLaunchPolicy(debounceMs = 500L)
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
 
         // Screen wakes while locked -> wait for unlock
         assertFalse(
@@ -34,7 +34,7 @@ class UnlockLaunchPolicyTest {
             ),
         )
 
-        // Duplicate USER_PRESENT before screen off -> must not relaunch
+        // Duplicate USER_PRESENT burst within debounceMs -> must not relaunch
         assertFalse(
             policy.shouldLaunch(
                 event = ScreenEvent.USER_PRESENT,
@@ -42,7 +42,7 @@ class UnlockLaunchPolicyTest {
                 isKeyguardLocked = false,
                 isCallActive = false,
                 canDrawOverlays = true,
-                nowElapsedMs = 5_000L,
+                nowElapsedMs = 3_000L,
             ),
         )
 
@@ -54,11 +54,11 @@ class UnlockLaunchPolicyTest {
                 isKeyguardLocked = true,
                 isCallActive = false,
                 canDrawOverlays = true,
-                nowElapsedMs = 6_000L,
+                nowElapsedMs = 3_200L,
             ),
         )
 
-        // Next unlock -> should launch again
+        // Next unlock -> should launch again even shortly after previous launch
         assertTrue(
             policy.shouldLaunch(
                 event = ScreenEvent.USER_PRESENT,
@@ -66,14 +66,110 @@ class UnlockLaunchPolicyTest {
                 isKeyguardLocked = false,
                 isCallActive = false,
                 canDrawOverlays = true,
-                nowElapsedMs = 7_000L,
+                nowElapsedMs = 3_300L,
+            ),
+        )
+    }
+
+    @Test
+    fun quickLockAndUnlockWithinDebounceStillLaunches() {
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
+
+        assertTrue(
+            policy.shouldLaunch(
+                event = ScreenEvent.USER_PRESENT,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 5_000L,
+            ),
+        )
+
+        assertFalse(
+            policy.shouldLaunch(
+                event = ScreenEvent.SCREEN_OFF,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = true,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 5_200L,
+            ),
+        )
+
+        assertTrue(
+            policy.shouldLaunch(
+                event = ScreenEvent.USER_PRESENT,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 5_400L,
+            ),
+        )
+    }
+
+    @Test
+    fun userPresentAfterDebounceWithoutScreenOffRecoversAndLaunches() {
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
+
+        assertTrue(
+            policy.shouldLaunch(
+                event = ScreenEvent.USER_PRESENT,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 2_000L,
+            ),
+        )
+
+        // AOD quirk: SCREEN_OFF missed, overlay was dismissed, new USER_PRESENT arrives after debounce
+        assertTrue(
+            policy.shouldLaunch(
+                event = ScreenEvent.USER_PRESENT,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 4_000L,
+                isOverlayShowing = false,
+            ),
+        )
+    }
+
+    @Test
+    fun doesNotLaunchWhenOverlayIsAlreadyShowing() {
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
+
+        assertFalse(
+            policy.shouldLaunch(
+                event = ScreenEvent.USER_PRESENT,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 2_000L,
+                isOverlayShowing = true,
+            ),
+        )
+
+        assertFalse(
+            policy.shouldLaunch(
+                event = ScreenEvent.SCREEN_ON,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 5_000L,
+                isOverlayShowing = true,
             ),
         )
     }
 
     @Test
     fun launchesOnScreenOnWhenDeviceHasNoLockScreen() {
-        val policy = UnlockLaunchPolicy(debounceMs = 500L)
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
 
         assertTrue(
             policy.shouldLaunch(
@@ -85,11 +181,23 @@ class UnlockLaunchPolicyTest {
                 nowElapsedMs = 1_000L,
             ),
         )
+
+        // Subsequent SCREEN_ON without SCREEN_OFF is still suppressed
+        assertFalse(
+            policy.shouldLaunch(
+                event = ScreenEvent.SCREEN_ON,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 5_000L,
+            ),
+        )
     }
 
     @Test
     fun doesNotLaunchWhenDisabledOrMissingOverlayOrInCall() {
-        val policy = UnlockLaunchPolicy(debounceMs = 500L)
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
 
         assertFalse(
             policy.shouldLaunch(

@@ -4,6 +4,8 @@ import android.Manifest
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.activity.SystemBarStyle
@@ -20,13 +22,18 @@ import com.kursatkaankara.boring.data.BoringRepository
 import com.kursatkaankara.boring.databinding.ActivitySettingsBinding
 import com.kursatkaankara.boring.service.UnlockMonitorService
 import com.kursatkaankara.boring.util.PermissionHelper
-
 import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var repository: BoringRepository
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val refreshStatusRunnable = Runnable {
+        if (!isDestroyed && !isFinishing) {
+            updateServiceStatusChip()
+        }
+    }
     private var requestedNotificationOnce = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -53,7 +60,14 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        UnlockMonitorService.syncWithPreference(this, repository.isAutoOpenEnabled())
         refreshState()
+        scheduleStatusRefresh()
+    }
+
+    override fun onPause() {
+        mainHandler.removeCallbacks(refreshStatusRunnable)
+        super.onPause()
     }
 
     private fun applyEdgeToEdgeInsets() {
@@ -78,9 +92,19 @@ class SettingsActivity : AppCompatActivity() {
         binding.autoOpenSwitch.setOnCheckedChangeListener { _, isChecked ->
             repository.setAutoOpenEnabled(isChecked)
             UnlockMonitorService.syncWithPreference(this, isChecked)
+            updateServiceStatusChip()
+            scheduleStatusRefresh()
         }
         binding.autoOpenRow.setOnClickListener {
             binding.autoOpenSwitch.toggle()
+        }
+
+        binding.testOverlayRow.setOnClickListener {
+            if (PermissionHelper.canDrawOverlays(this)) {
+                UnlockMonitorService.showTestOverlay(this)
+            } else {
+                PermissionHelper.openOverlaySettings(this)
+            }
         }
 
         binding.overlayPermissionRow.setOnClickListener {
@@ -101,6 +125,11 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.versionText.text = getString(R.string.version_label, BuildConfig.VERSION_NAME)
+    }
+
+    private fun scheduleStatusRefresh() {
+        mainHandler.removeCallbacks(refreshStatusRunnable)
+        mainHandler.postDelayed(refreshStatusRunnable, STATUS_REFRESH_DELAY_MS)
     }
 
     private fun handleNotificationPermissionClick() {
@@ -130,7 +159,27 @@ class SettingsActivity : AppCompatActivity() {
             "%d",
             repository.getTodayDismissCount(),
         )
+        updateServiceStatusChip()
         updatePermissionStatuses()
+    }
+
+    private fun updateServiceStatusChip() {
+        val enabled = repository.isAutoOpenEnabled()
+        val hasOverlay = PermissionHelper.canDrawOverlays(this)
+        val serviceRunning = UnlockMonitorService.isRunning
+
+        when {
+            !enabled -> applyNeutralChip(binding.serviceStatusChip, R.string.status_service_off)
+            !hasOverlay -> applyWarningChip(
+                binding.serviceStatusChip,
+                R.string.status_service_needs_permission,
+            )
+            serviceRunning -> applyGrantedChip(
+                binding.serviceStatusChip,
+                R.string.status_service_active,
+            )
+            else -> applyWarningChip(binding.serviceStatusChip, R.string.status_service_starting)
+        }
     }
 
     private fun updatePermissionStatuses() {
@@ -157,13 +206,31 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun applyStatusChip(chip: TextView, granted: Boolean, missingLabelRes: Int) {
         if (granted) {
-            chip.setText(R.string.status_granted)
-            chip.setBackgroundResource(R.drawable.bg_status_chip_granted)
-            chip.setTextColor(ContextCompat.getColor(this, R.color.status_ok_text))
+            applyGrantedChip(chip, R.string.status_granted)
         } else {
-            chip.setText(missingLabelRes)
-            chip.setBackgroundResource(R.drawable.bg_status_chip_warning)
-            chip.setTextColor(ContextCompat.getColor(this, R.color.status_warn_text))
+            applyWarningChip(chip, missingLabelRes)
         }
+    }
+
+    private fun applyGrantedChip(chip: TextView, labelRes: Int) {
+        chip.setText(labelRes)
+        chip.setBackgroundResource(R.drawable.bg_status_chip_granted)
+        chip.setTextColor(ContextCompat.getColor(this, R.color.status_ok_text))
+    }
+
+    private fun applyWarningChip(chip: TextView, labelRes: Int) {
+        chip.setText(labelRes)
+        chip.setBackgroundResource(R.drawable.bg_status_chip_warning)
+        chip.setTextColor(ContextCompat.getColor(this, R.color.status_warn_text))
+    }
+
+    private fun applyNeutralChip(chip: TextView, labelRes: Int) {
+        chip.setText(labelRes)
+        chip.setBackgroundResource(R.drawable.bg_dismiss_button)
+        chip.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+    }
+
+    companion object {
+        private const val STATUS_REFRESH_DELAY_MS = 300L
     }
 }

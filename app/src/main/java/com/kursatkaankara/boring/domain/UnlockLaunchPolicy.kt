@@ -14,7 +14,7 @@ class UnlockLaunchPolicy(
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
 ) {
     private var launchedForCurrentWake = false
-    private var lastLaunchElapsedMs = -DEFAULT_DEBOUNCE_MS
+    private var lastLaunchElapsedMs = -debounceMs
 
     @Synchronized
     fun shouldLaunch(
@@ -24,35 +24,44 @@ class UnlockLaunchPolicy(
         isCallActive: Boolean,
         canDrawOverlays: Boolean,
         nowElapsedMs: Long,
+        isOverlayShowing: Boolean = false,
     ): Boolean {
         if (event == ScreenEvent.SCREEN_OFF) {
             launchedForCurrentWake = false
             return false
         }
 
-        if (!isAutoOpenEnabled || !canDrawOverlays || isCallActive) {
+        if (!isAutoOpenEnabled || !canDrawOverlays || isCallActive || isOverlayShowing) {
             return false
         }
 
-        if (event == ScreenEvent.SCREEN_ON && isKeyguardLocked) {
-            // Wait for ACTION_USER_PRESENT once the user unlocks the keyguard.
-            return false
-        }
+        return when (event) {
+            ScreenEvent.SCREEN_ON -> {
+                if (isKeyguardLocked || launchedForCurrentWake) {
+                    return false
+                }
+                if (nowElapsedMs - lastLaunchElapsedMs < debounceMs) {
+                    return false
+                }
+                launchedForCurrentWake = true
+                lastLaunchElapsedMs = nowElapsedMs
+                true
+            }
 
-        if (launchedForCurrentWake) {
-            return false
-        }
+            ScreenEvent.USER_PRESENT -> {
+                if (launchedForCurrentWake && (nowElapsedMs - lastLaunchElapsedMs < debounceMs)) {
+                    return false
+                }
+                launchedForCurrentWake = true
+                lastLaunchElapsedMs = nowElapsedMs
+                true
+            }
 
-        if (nowElapsedMs - lastLaunchElapsedMs < debounceMs) {
-            return false
+            ScreenEvent.SCREEN_OFF -> false
         }
-
-        launchedForCurrentWake = true
-        lastLaunchElapsedMs = nowElapsedMs
-        return true
     }
 
     companion object {
-        const val DEFAULT_DEBOUNCE_MS = 500L
+        const val DEFAULT_DEBOUNCE_MS = 1_500L
     }
 }

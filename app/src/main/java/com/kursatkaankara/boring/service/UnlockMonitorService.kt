@@ -10,9 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -20,17 +22,36 @@ import com.kursatkaankara.boring.BoringApplication
 import com.kursatkaankara.boring.R
 import com.kursatkaankara.boring.domain.ScreenEvent
 import com.kursatkaankara.boring.domain.UnlockLaunchPolicy
+import com.kursatkaankara.boring.ui.BoringOverlayController
 import com.kursatkaankara.boring.ui.MainActivity
 import com.kursatkaankara.boring.ui.SettingsActivity
 import com.kursatkaankara.boring.util.PermissionHelper
+import java.lang.ref.WeakReference
 
 class UnlockMonitorService : Service() {
 
     private val launchPolicy = UnlockLaunchPolicy()
+    private lateinit var overlayController: BoringOverlayController
     private var receiverRegistered = false
+    private var audioModeListener: Any? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_TIME_TICK,
+                Intent.ACTION_DATE_CHANGED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                -> {
+                    overlayController.updateCountIfShowing()
+                    return
+                }
+
+                Intent.ACTION_SCREEN_OFF -> {
+                    overlayController.dismiss(countDismiss = false)
+                }
+            }
+
             val event = when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> ScreenEvent.SCREEN_OFF
                 Intent.ACTION_SCREEN_ON -> ScreenEvent.SCREEN_ON
@@ -46,33 +67,83 @@ class UnlockMonitorService : Service() {
                 isCallActive = PermissionHelper.isCallActive(context),
                 canDrawOverlays = PermissionHelper.canDrawOverlays(context),
                 nowElapsedMs = SystemClock.elapsedRealtime(),
+                isOverlayShowing = overlayController.isShowing(),
             )
 
             if (shouldOpen) {
-                launchBoringScreen()
+                if (!overlayController.show()) {
+                    launchMainActivityFallback()
+                }
             }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        activeInstance = WeakReference(this)
+
+        val app = application as BoringApplication
+        overlayController = BoringOverlayController(
+            context = this,
+            repository = app.repository,
+            onShown = { app.finishMainActivitySilently() },
+        )
+
         createNotificationChannel()
         startForegroundCompat()
         registerScreenReceiver()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            registerAudioModeListener()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundCompat()
         val repository = (application as BoringApplication).repository
-        if (!repository.isAutoOpenEnabled()) {
-            stopSelf()
-            return START_NOT_STICKY
+
+        return when (intent?.action) {
+            ACTION_HIDE_OVERLAY_SILENT -> {
+                overlayController.dismiss(countDismiss = false)
+                if (!repository.isAutoOpenEnabled()) {
+                    stopSelf()
+                    START_NOT_STICKY
+                } else {
+                    START_STICKY
+                }
+            }
+
+            ACTION_TEST_OVERLAY -> {
+                if (!overlayController.show()) {
+                    launchMainActivityFallback()
+                }
+                if (repository.isAutoOpenEnabled()) START_STICKY else START_NOT_STICKY
+            }
+
+            else -> {
+                if (!repository.isAutoOpenEnabled()) {
+                    overlayController.dismiss(countDismiss = false)
+                    stopSelf()
+                    START_NOT_STICKY
+                } else {
+                    START_STICKY
+                }
+            }
         }
-        return START_STICKY
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            unregisterAudioModeListener()
+        }
         unregisterScreenReceiver()
+        if (::overlayController.isInitialized) {
+            overlayController.dismiss(countDismiss = false)
+        }
+        if (activeInstance?.get() === this) {
+            activeInstance = null
+        }
+        isRunning = false
         super.onDestroy()
     }
 
@@ -84,12 +155,17 @@ class UnlockMonitorService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
+        // RECEIVER_EXPORTED is required on Android 13+ so SystemUI-dispatched ACTION_USER_PRESENT is delivered.
         ContextCompat.registerReceiver(
             this,
             screenReceiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            ContextCompat.RECEIVER_EXPORTED,
         )
         receiverRegistered = true
     }
@@ -100,7 +176,32 @@ class UnlockMonitorService : Service() {
         receiverRegistered = false
     }
 
-    private fun launchBoringScreen() {
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun registerAudioModeListener() {
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        val listener = AudioManager.OnModeChangedListener { mode ->
+            when (mode) {
+                AudioManager.MODE_RINGTONE,
+                AudioManager.MODE_IN_CALL,
+                AudioManager.MODE_IN_COMMUNICATION,
+                -> overlayController.dismiss(countDismiss = false)
+            }
+        }
+        runCatching {
+            audioManager.addOnModeChangedListener(ContextCompat.getMainExecutor(this), listener)
+            audioModeListener = listener
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun unregisterAudioModeListener() {
+        val listener = audioModeListener as? AudioManager.OnModeChangedListener ?: return
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        runCatching { audioManager.removeOnModeChangedListener(listener) }
+        audioModeListener = null
+    }
+
+    private fun launchMainActivityFallback() {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -164,6 +265,15 @@ class UnlockMonitorService : Service() {
     companion object {
         private const val CHANNEL_ID = "boring_unlock_monitor"
         private const val NOTIFICATION_ID = 1001
+        private const val ACTION_HIDE_OVERLAY_SILENT = "com.kursatkaankara.boring.action.HIDE_OVERLAY_SILENT"
+        private const val ACTION_TEST_OVERLAY = "com.kursatkaankara.boring.action.TEST_OVERLAY"
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        @Volatile
+        private var activeInstance: WeakReference<UnlockMonitorService>? = null
 
         fun syncWithPreference(context: Context, enabled: Boolean) {
             if (enabled) {
@@ -183,7 +293,39 @@ class UnlockMonitorService : Service() {
 
         fun stop(context: Context) {
             val appContext = context.applicationContext
+            activeInstance?.get()?.overlayController?.dismiss(countDismiss = false)
             appContext.stopService(Intent(appContext, UnlockMonitorService::class.java))
+        }
+
+        fun hideOverlaySilently(context: Context) {
+            val instance = activeInstance?.get()
+            if (instance != null && instance::overlayController.isInitialized) {
+                instance.overlayController.dismiss(countDismiss = false)
+                return
+            }
+            if (!isRunning) return
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, UnlockMonitorService::class.java).apply {
+                action = ACTION_HIDE_OVERLAY_SILENT
+            }
+            runCatching { appContext.startService(intent) }
+        }
+
+        fun showTestOverlay(context: Context) {
+            val instance = activeInstance?.get()
+            if (instance != null && instance::overlayController.isInitialized) {
+                if (!instance.overlayController.show()) {
+                    instance.launchMainActivityFallback()
+                }
+                return
+            }
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, UnlockMonitorService::class.java).apply {
+                action = ACTION_TEST_OVERLAY
+            }
+            runCatching {
+                ContextCompat.startForegroundService(appContext, intent)
+            }
         }
     }
 }

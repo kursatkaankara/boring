@@ -6,9 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Bundle
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -18,11 +15,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.kursatkaankara.boring.BoringApplication
-import com.kursatkaankara.boring.R
 import com.kursatkaankara.boring.data.BoringRepository
 import com.kursatkaankara.boring.databinding.ActivityMainBinding
 import com.kursatkaankara.boring.domain.DismissSessionTracker
 import com.kursatkaankara.boring.service.UnlockMonitorService
+import com.kursatkaankara.boring.util.DismissCountFormatter
 import com.kursatkaankara.boring.util.PermissionHelper
 
 class MainActivity : AppCompatActivity() {
@@ -31,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repository: BoringRepository
     private lateinit var sessionTracker: DismissSessionTracker
     private var timeReceiverRegistered = false
+    private var isFinishingSilently = false
 
     private val timeAndDateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -48,7 +46,10 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        repository = (application as BoringApplication).repository
+        val app = application as BoringApplication
+        repository = app.repository
+        app.registerMainActivity(this)
+
         val restoredCounted = savedInstanceState?.getBoolean(STATE_HAS_COUNTED, false) ?: false
         sessionTracker = DismissSessionTracker(initialHasCounted = restoredCounted)
 
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        UnlockMonitorService.hideOverlaySilently(this)
         UnlockMonitorService.syncWithPreference(this, repository.isAutoOpenEnabled())
         registerTimeAndDateReceiver()
         refreshUi()
@@ -83,6 +85,11 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        (application as BoringApplication).unregisterMainActivity(this)
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_HAS_COUNTED, sessionTracker.hasCountedCurrentSession)
@@ -90,11 +97,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (isFinishingSilently) return
         val isInteractive = PermissionHelper.isScreenInteractive(this)
         if (sessionTracker.tryCountUserLeave(isInteractive)) {
             repository.incrementTodayDismissCount()
             finish()
         }
+    }
+
+    fun finishSilently() {
+        isFinishingSilently = true
+        finish()
     }
 
     private fun applyEdgeToEdgeInsets() {
@@ -152,23 +165,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateDismissCountDisplay() {
         val count = repository.getTodayDismissCount()
-        val fullText = resources.getQuantityString(R.plurals.dismiss_count_today, count, count)
-        val countStr = count.toString()
-        val startIndex = fullText.indexOf(countStr)
-
-        if (startIndex >= 0) {
-            val spannable = SpannableString(fullText)
-            val highlightColor = ContextCompat.getColor(this, R.color.text_primary)
-            spannable.setSpan(
-                ForegroundColorSpan(highlightColor),
-                startIndex,
-                startIndex + countStr.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-            binding.dismissCountText.text = spannable
-        } else {
-            binding.dismissCountText.text = fullText
-        }
+        binding.dismissCountText.text = DismissCountFormatter.formatTodayCount(this, count)
     }
 
     private fun updatePermissionBanner() {
@@ -188,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             this,
             timeAndDateReceiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            ContextCompat.RECEIVER_EXPORTED,
         )
         timeReceiverRegistered = true
     }
