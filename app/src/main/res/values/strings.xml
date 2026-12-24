@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Boring</string>
+    <string name="close_screen">Close</string>
+    <string name="settings_title">Settings</string>
+    <string name="back_content_description">Back</string>
+    <string name="settings_content_description">Settings</string>
+
+    <plurals name="dismiss_count_today">
+        <item quantity="one">Closed %d time today</item>
+        <item quantity="other">Closed %d times today</item>
+    </plurals>
+
+    <string name="permission_banner_text">Grant permission for auto-open</string>
+
+    <string name="setting_auto_open_title">Auto-open on unlock</string>
+    <string name="setting_auto_open_desc">Opens Boring automatically as your default screen whenever you unlock your phone.</string>
+
+    <string name="section_permissions">System Permissions</string>
+    <string name="perm_overlay_title">Display over other apps</string>
+    <string name="perm_overlay_desc">Required on Android so Boring can open automatically after unlocking.</string>
+    <string name="perm_notifications_title">Notifications</string>
+    <string name="perm_notifications_desc">Keeps the silent unlock monitor active in the background.</string>
+    <string name="perm_battery_title">Unrestricted battery</string>
+    <string name="perm_battery_desc">Prevents the system from stopping auto-open in the background.</string>
+
+    <string name="status_granted">Granted</string>
+    <string name="status_required">Required</string>
+    <string name="status_recommended">Recommended</string>
+
+    <string name="section_today">Today</string>
+    <string name="today_summary_label">Times closed today</string>
+    <string name="today_reset_note">Counter resets automatically every day at 00:00.</string>
+
+    <string name="notification_channel_name">Unlock Monitor</string>
+    <string name="notification_channel_description">Monitors screen unlock events to open Boring automatically.</string>
+    <string name="notification_active_text">Auto-open on unlock is active</string>
+
+    <string name="version_label">Boring v%s</string>
+</resources>

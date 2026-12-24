@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_black">#000000</color>
+    <color name="surface_card">#101012</color>
+    <color name="surface_button">#141417</color>
+    <color name="surface_button_pressed">#202026</color>
+    <color name="border_subtle">#242429</color>
+    <color name="divider_subtle">#1C1C21</color>
+
+    <color name="text_primary">#F4F4F6</color>
+    <color name="text_secondary">#8E8E93</color>
+    <color name="text_muted">#636366</color>
+    <color name="text_button">#C4C4CC</color>
+
+    <color name="switch_track_checked">#F4F4F6</color>
+    <color name="switch_thumb_checked">#000000</color>
+    <color name="switch_track_unchecked">#26262B</color>
+    <color name="switch_thumb_unchecked">#8E8E93</color>
+
+    <color name="status_ok_bg">#112419</color>
+    <color name="status_ok_text">#6EE7B7</color>
+    <color name="status_warn_bg">#281E10</color>
+    <color name="status_warn_text">#FBBF24</color>
+</resources>

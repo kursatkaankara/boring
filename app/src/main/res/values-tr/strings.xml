@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Boring</string>
+    <string name="close_screen">Kapat</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="back_content_description">Geri</string>
+    <string name="settings_content_description">Ayarlar</string>
+
+    <plurals name="dismiss_count_today">
+        <item quantity="one">Bugün %d kez kapatıldı</item>
+        <item quantity="other">Bugün %d kez kapatıldı</item>
+    </plurals>
+
+    <string name="permission_banner_text">Otomatik açılma için izin ver</string>
+
+    <string name="setting_auto_open_title">Kilit açılınca otomatik aç</string>
+    <string name="setting_auto_open_desc">Telefon kilidi her açıldığında Boring ekranını varsayılan olarak açar.</string>
+
+    <string name="section_permissions">Sistem İzinleri</string>
+    <string name="perm_overlay_title">Diğer uygulamaların üzerinde göster</string>
+    <string name="perm_overlay_desc">Kilit açıldığında Boring ekranının otomatik açılabilmesi için gereklidir.</string>
+    <string name="perm_notifications_title">Bildirim izni</string>
+    <string name="perm_notifications_desc">Sessiz kilit izleyicisinin arka planda kesintisiz çalışmasını sağlar.</string>
+    <string name="perm_battery_title">Pil optimizasyonunu kapat</string>
+    <string name="perm_battery_desc">Sistemin arka planda otomatik açılmayı durdurmasını engeller.</string>
+
+    <string name="status_granted">Verildi</string>
+    <string name="status_required">Gerekli</string>
+    <string name="status_recommended">Önerilen</string>
+
+    <string name="section_today">Bugün</string>
+    <string name="today_summary_label">Bugün kapatılma sayısı</string>
+    <string name="today_reset_note">Sayaç her gece 00:00\'da otomatik olarak sıfırlanır.</string>
+
+    <string name="notification_channel_name">Kilit İzleyici</string>
+    <string name="notification_channel_description">Telefon kilidi açıldığında Boring ekranını otomatik olarak açar.</string>
+    <string name="notification_active_text">Kilit açılınca otomatik açılma aktif</string>
+
+    <string name="version_label">Boring v%s</string>
+</resources>
