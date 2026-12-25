@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
@@ -139,6 +140,11 @@ class UnlockMonitorService : Service() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        overlayController.onConfigurationChanged()
+    }
+
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             unregisterAudioModeListener()
@@ -251,11 +257,13 @@ class UnlockMonitorService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        // NO_USER_ACTION keeps MainActivity.onUserLeaveHint from counting this as a dismissal.
         val openSettingsIntent = Intent(this, SettingsActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION,
             )
             putExtra(SettingsActivity.EXTRA_HIDE_OVERLAY, true)
         }

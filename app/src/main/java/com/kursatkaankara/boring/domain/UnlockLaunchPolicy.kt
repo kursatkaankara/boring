@@ -37,10 +37,8 @@ class UnlockLaunchPolicy(
 
         return when (event) {
             ScreenEvent.SCREEN_ON -> {
+                // No debounce here: SCREEN_OFF starts a new wake cycle, so a quick off/on must relaunch.
                 if (isKeyguardLocked || launchedForCurrentWake) {
-                    return false
-                }
-                if (nowElapsedMs - lastLaunchElapsedMs < debounceMs) {
                     return false
                 }
                 launchedForCurrentWake = true

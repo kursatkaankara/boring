@@ -196,6 +196,45 @@ class UnlockLaunchPolicyTest {
     }
 
     @Test
+    fun quickScreenOffAndOnWithinDebounceStillLaunchesWithoutKeyguard() {
+        val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
+
+        assertTrue(
+            policy.shouldLaunch(
+                event = ScreenEvent.SCREEN_ON,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 1_000L,
+            ),
+        )
+
+        assertFalse(
+            policy.shouldLaunch(
+                event = ScreenEvent.SCREEN_OFF,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 1_400L,
+            ),
+        )
+
+        // Still inside the lock grace period, so no USER_PRESENT will follow this SCREEN_ON
+        assertTrue(
+            policy.shouldLaunch(
+                event = ScreenEvent.SCREEN_ON,
+                isAutoOpenEnabled = true,
+                isKeyguardLocked = false,
+                isCallActive = false,
+                canDrawOverlays = true,
+                nowElapsedMs = 1_900L,
+            ),
+        )
+    }
+
+    @Test
     fun doesNotLaunchWhenDisabledOrMissingOverlayOrInCall() {
         val policy = UnlockLaunchPolicy(debounceMs = 1_500L)
 

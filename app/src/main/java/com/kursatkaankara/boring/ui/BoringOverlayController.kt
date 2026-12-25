@@ -77,6 +77,15 @@ class BoringOverlayController(
         }
     }
 
+    /** Re-inflates the visible overlay so orientation- and locale-specific resources apply. */
+    fun onConfigurationChanged() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            rebuildContentOnMain()
+        } else {
+            mainHandler.post { rebuildContentOnMain() }
+        }
+    }
+
     private fun showOnMain(preview: Boolean): Boolean {
         if (!PermissionHelper.canDrawOverlays(appContext)) {
             return false
@@ -93,7 +102,45 @@ class BoringOverlayController(
             setBackgroundColor(ContextCompat.getColor(contextWithTheme, R.color.bg_black))
             onBackDismiss = { dismissOnMain(countDismiss = true) }
         }
+        val binding = inflateContent(contextWithTheme, container)
 
+        val params = buildLayoutParams()
+        val added = runCatching { wm.addView(container, params) }.isSuccess
+        if (!added) {
+            return false
+        }
+
+        overlayRoot = container
+        dismissCountView = binding.dismissCountText
+        themedContext = contextWithTheme
+        isPreviewSession = preview
+        showing = true
+
+        container.requestFocus()
+        ViewCompat.requestApplyInsets(container)
+        if (!preview) {
+            onShown()
+        }
+        return true
+    }
+
+    private fun rebuildContentOnMain() {
+        val container = overlayRoot ?: return
+        val contextWithTheme = ContextThemeWrapper(appContext, R.style.Theme_Boring)
+
+        container.removeAllViews()
+        val binding = inflateContent(contextWithTheme, container)
+        dismissCountView = binding.dismissCountText
+        themedContext = contextWithTheme
+
+        container.requestFocus()
+        ViewCompat.requestApplyInsets(container)
+    }
+
+    private fun inflateContent(
+        contextWithTheme: Context,
+        container: OverlayRootLayout,
+    ): ActivityMainBinding {
         val binding = ActivityMainBinding.inflate(
             LayoutInflater.from(contextWithTheme),
             container,
@@ -136,24 +183,7 @@ class BoringOverlayController(
             dismissOnMain(countDismiss = false)
         }
 
-        val params = buildLayoutParams()
-        val added = runCatching { wm.addView(container, params) }.isSuccess
-        if (!added) {
-            return false
-        }
-
-        overlayRoot = container
-        dismissCountView = binding.dismissCountText
-        themedContext = contextWithTheme
-        isPreviewSession = preview
-        showing = true
-
-        container.requestFocus()
-        ViewCompat.requestApplyInsets(container)
-        if (!preview) {
-            onShown()
-        }
-        return true
+        return binding
     }
 
     private fun dismissOnMain(countDismiss: Boolean) {
